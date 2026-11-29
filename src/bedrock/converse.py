@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 # AWS Bedrock maximum image dimension
 MAX_IMAGE_DIMENSION = 8000
+FINE_GRAINED_TOOL_STREAMING = 'fine-grained-tool-streaming-2025-05-14'
 
 
 def resize_image_if_needed(image_bytes: bytes, image_format: str) -> bytes:
@@ -604,6 +605,7 @@ class AdditionalModelRequestFields(ToDictMixin):
 
     thinking: Optional[ThinkingConfig] = None
     output_config: Optional[OutputConfig] = None
+    anthropic_beta: Optional[List[str]] = None
 
 
 class ClosedJsonSchema(GenerateJsonSchema):
@@ -1409,14 +1411,18 @@ class Converse(ToDictMixin, FromDictMixin):
         """Check if extended thinking is currently enabled."""
         return self.thinking_type in ("enabled", "adaptive")
 
+    @property
+    def model_request_fields(self):
+        if self.additional_model_request_fields is None:
+            self.additional_model_request_fields = AdditionalModelRequestFields()
+        return self.additional_model_request_fields
+
     def with_thinking(self, tokens: int | str = 1024, enabled: bool = True):
         thinking_config = ThinkingConfig(
             type="enabled" if enabled else "disabled",
             budget_tokens=tokens
         )
-        if self.additional_model_request_fields is None:
-            self.additional_model_request_fields = AdditionalModelRequestFields()
-        self.additional_model_request_fields.thinking = thinking_config
+        self.model_request_fields.thinking = thinking_config
 
         # AWS Bedrock requires temperature=1 and top_p disabled when thinking is enabled
         if enabled:
@@ -1427,14 +1433,16 @@ class Converse(ToDictMixin, FromDictMixin):
         return self
 
     def with_adaptive_thinking(self, effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium", display: Literal["summarized", "omitted"] = "summarized"):
-        if self.additional_model_request_fields is None:
-            self.additional_model_request_fields = AdditionalModelRequestFields()
-        self.additional_model_request_fields.thinking = ThinkingConfig(type="adaptive", display=display)
-        self.additional_model_request_fields.output_config = OutputConfig(effort=effort)
+        self.model_request_fields.thinking = ThinkingConfig(type="adaptive", display=display)
+        self.model_request_fields.output_config = OutputConfig(effort=effort)
         if self.inference_config is None:
             self.inference_config = ConverseInferenceConfig()
         self.inference_config.temperature = 1
         self.inference_config.top_p = None
+        return self
+
+    def with_fine_grained_tool_streaming(self):
+        self.model_request_fields.anthropic_beta = [FINE_GRAINED_TOOL_STREAMING]
         return self
 
     @property
