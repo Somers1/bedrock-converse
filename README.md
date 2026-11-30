@@ -596,6 +596,30 @@ result = agent.run("...")
 
 ---
 
+## Gemini (Google's own API)
+
+`Gemini`, `GeminiAgent`, and `StructuredGemini` talk to Gemini through Google's `generateContent` API on Gemini Enterprise Agent Platform (formerly Vertex AI), with an API key. They are drop-in subclasses like the Mantle ones: prompts, tools, structured output, the agent loop, thinking and streaming work the same way.
+
+```python
+from bedrock import GeminiAgent
+
+agent = GeminiAgent(
+    model_id="gemini-4-neon",
+    api_key="...",
+    base_url="https://aiplatform.us.rep.googleapis.com/v1/projects/PROJECT/locations/us",
+)
+agent.bind_tools([search, calculate])
+agent.with_thinking("low")  # sent as the thinking level: low, medium, high or xhigh
+result = agent.run("...")
+```
+
+- **Thought signatures.** Gemini signs the parts of each reply, and rejects a tool call replayed without its signature. Each one is kept as a reasoning block carrying `thought_signature` just before the part it signs, and sent back with that part. Keep those blocks when you store messages.
+- **Thought summaries** arrive as ordinary reasoning text.
+- **Caching** is automatic on Google's side; cached input is reported in `cache_read_input_tokens`.
+- **Tool calls from another model** have no signature, so the first one in such a message is sent with Google's skip value.
+
+---
+
 ## Async Support
 
 All main methods have async variants:

@@ -25,3 +25,12 @@ except ImportError as exc:
     Mantle = None
     MantleAgent = None
     StructuredMantle = None
+
+try:
+    from .gemini import Gemini, GeminiAgent, StructuredGemini
+except ImportError as exc:
+    if getattr(exc, "name", None) != "openai":
+        raise
+    Gemini = None
+    GeminiAgent = None
+    StructuredGemini = None

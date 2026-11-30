@@ -460,6 +460,7 @@ class ReasoningContent(ToDictMixin, FromDictMixin):
     reasoning_text: Optional[ReasoningText] = None
     redacted_content: Optional[ByteString] = None
     responses_item: Optional[Dict[str, Any]] = None
+    thought_signature: Optional[str] = None
 
 
 @dataclass
@@ -676,7 +677,7 @@ class MessageContent(ToDictMixin, FromDictMixin):
     @property
     def is_unsigned_reasoning(self):
         reasoning = self.reasoning_content
-        return bool(reasoning and (reasoning.responses_item or
+        return bool(reasoning and (reasoning.responses_item or reasoning.thought_signature or
                                    reasoning.reasoning_text and not reasoning.reasoning_text.signature and not reasoning.redacted_content))
 
 
