@@ -10,9 +10,17 @@ from .mantle import _MantleTransport, new_tool_use_id
 STOP_REASONS = {'MAX_TOKENS': 'max_tokens'}
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 UNSIGNED = 'skip_thought_signature_validator'
+CONTINUE = 'Continue.'
+INTERRUPTED = 'This tool call was interrupted before a result was recorded.'
 OFFICE = 'application/vnd.openxmlformats-officedocument'
 DOCUMENT_MIME_TYPES = {'pdf': 'application/pdf', 'csv': 'text/csv', 'html': 'text/html', 'txt': 'text/plain', 'md': 'text/markdown', 'doc': 'application/msword',
                        'docx': f'{OFFICE}.wordprocessingml.document', 'xls': 'application/vnd.ms-excel', 'xlsx': f'{OFFICE}.spreadsheetml.sheet'}
+
+
+def trailing_user_parts(parts):
+    if calls := [part['functionCall'] for part in parts if 'functionCall' in part]:
+        return [{'functionResponse': {'id': call['id'], 'name': call['name'], 'response': {'error': INTERRUPTED}}} for call in calls]
+    return [{'text': CONTINUE}]
 
 
 class GeminiError(RuntimeError):
@@ -69,11 +77,23 @@ class _GeminiTransport(_MantleTransport):
 
     def _build_params(self, messages=None):
         payload = self.build_payload(messages)
-        messages = self.payload_messages(payload)
-        names = {c.tool_use.tool_use_id: c.tool_use.name for message in messages for c in message.content if c.tool_use}
-        turns = [{'role': 'model', 'parts': self.model_parts(message.content)} if message.role == 'assistant' else {'role': 'user', 'parts': self.user_parts(message.content, names)} for message in messages]
         system = {'systemInstruction': {'parts': [{'text': text}]}} if (text := self.payload_system_text(payload)) else {}
-        return {**system, 'contents': [turn for turn in turns if turn['parts']], 'generationConfig': self.generation_config, **self.tool_params, **(self.extra_params or {})}
+        return {**system, 'contents': self.contents(self.payload_messages(payload)), 'generationConfig': self.generation_config, **self.tool_params, **(self.extra_params or {})}
+
+    def contents(self, messages):
+        names = {c.tool_use.tool_use_id: c.tool_use.name for message in messages for c in message.content if c.tool_use}
+        turns = []
+        for message in messages:
+            role, parts = ('model', self.model_parts(message.content)) if message.role == 'assistant' else ('user', self.user_parts(message.content, names))
+            if not parts:
+                continue
+            if turns and turns[-1]['role'] == role:
+                turns[-1]['parts'].extend(parts)
+            else:
+                turns.append({'role': role, 'parts': parts})
+        if turns and turns[-1]['role'] == 'model':
+            turns.append({'role': 'user', 'parts': trailing_user_parts(turns[-1]['parts'])})
+        return turns
 
     def model_parts(self, content):
         parts, signature = [], None
