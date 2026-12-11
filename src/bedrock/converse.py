@@ -46,6 +46,60 @@ logger = logging.getLogger(__name__)
 # AWS Bedrock maximum image dimension
 MAX_IMAGE_DIMENSION = 8000
 FINE_GRAINED_TOOL_STREAMING = 'fine-grained-tool-streaming-2025-05-14'
+IDLE_CONNECTION_SECONDS = 60
+BEDROCK_CONFIG = Config(connect_timeout=10, read_timeout=180, retries={'mode': 'standard', 'total_max_attempts': 2})
+
+
+class TrackedStream:
+    def __init__(self, events, on_done):
+        self.events = events
+        self.on_done = on_done
+
+    def __iter__(self):
+        try:
+            yield from self.events
+        finally:
+            self.on_done()
+
+    def close(self):
+        try:
+            self.events.close()
+        finally:
+            self.on_done()
+
+
+class BedrockClient:
+    def __init__(self, client):
+        self.client = client
+        self.used_at = None
+
+    def fresh(self):
+        if self.used_at is not None and time.monotonic() - self.used_at >= IDLE_CONNECTION_SECONDS:
+            self.close()
+        return self.client
+
+    def touch(self):
+        self.used_at = time.monotonic()
+
+    def close(self):
+        self.used_at = None
+        self.client.close()
+
+    def converse(self, **payload):
+        try:
+            return self.fresh().converse(**payload)
+        finally:
+            self.touch()
+
+    def converse_stream(self, **payload):
+        try:
+            raw = self.fresh().converse_stream(**payload)
+        finally:
+            self.touch()
+        return {**raw, 'stream': TrackedStream(raw['stream'], self.touch)}
+
+    def __getattr__(self, name):
+        return getattr(self.client, name)
 
 
 def resize_image_if_needed(image_bytes: bytes, image_format: str) -> bytes:
@@ -1134,7 +1188,7 @@ class Converse(ToDictMixin, FromDictMixin):
 
     @property
     def bedrock_client(self):
-        return self.session.client('bedrock-runtime', config=Config(read_timeout=180))
+        return BedrockClient(self.session.client('bedrock-runtime', config=BEDROCK_CONFIG))
 
     @property
     def cassette_key(self):
