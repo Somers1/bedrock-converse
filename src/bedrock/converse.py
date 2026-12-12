@@ -804,13 +804,6 @@ class Message(ToDictMixin, FromDictMixin):
             if content.text:
                 content.text = content.text.replace('\n', ' ').replace('\r', ' ')
 
-    def to_dict(self):
-        token = (id(self.content), len(self.content))
-        if getattr(self, '_dict_token', None) != token:
-            self._dict_cache = super().to_dict()
-            self._dict_token = token
-        return {**self._dict_cache, 'content': list(self._dict_cache['content'])}
-
 
 @dataclass
 class Prompt(Message):
