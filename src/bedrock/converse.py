@@ -1583,7 +1583,7 @@ class StructuredConverse(Converse):
                 if self.backup_model and not _is_backup:
                     return self._invoke_backup(message, e)
                 raise
-            logger.error(e)
+            logger.warning(e)
             return self.invoke(self.validation_retry_message(message, e, retries), retries=retries - 1, _is_backup=_is_backup)
 
     def stream_invoke(self, message: Message | str, retries=1, _is_backup=False):
@@ -1598,7 +1598,7 @@ class StructuredConverse(Converse):
                 if self.backup_model and not _is_backup:
                     return (yield from self._stream_invoke_backup(message, e))
                 raise
-            logger.error(e)
+            logger.warning(e)
             return (yield from self.stream_invoke(self.validation_retry_message(message, e, retries), retries=retries - 1, _is_backup=_is_backup))
 
     def validation_retry_message(self, message, error, retries):
@@ -1660,7 +1660,7 @@ class StructuredConverse(Converse):
                 if self.backup_model and not _is_backup:
                     return await self._ainvoke_backup(message, e)
                 raise
-            logger.error(e)
+            logger.warning(e)
             message.add_text(
                 f'Your last response failed validation. You have {retries} retries left. Please correct the following errors and try again:\n{e}')
             return await self.ainvoke(message, retries=retries - 1, _is_backup=_is_backup)
